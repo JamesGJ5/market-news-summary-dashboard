@@ -1,46 +1,42 @@
 # Cross-Asset Market Intelligence
 
-A proposed daily financial news briefing designed to help traders and portfolio managers identify markets warranting further investigation.
+A daily financial news briefing to help traders and portfolio managers identify markets warranting further investigation.
 
-**Status:** Planning and design. Implementation and deployment are not yet complete.
+**Status:** Planning and design.
+
+**AI-assisted development:** I make the technical decisions, using AI to accelerate development while critically reviewing, refining and testing its output.
 
 ## 1. Planning and feasibility
 
-Financial market participants face an overwhelming volume of information across publications. Individual articles often already contain headlines or summaries, but identifying the most relevant developments across multiple sources remains time-consuming.
+Financial news is fragmented across publications. The project aims to:
 
-The project aims to:
-
-- Synthesise multiple articles into concise, asset-class-level briefings rather than summarise articles individually.
-- Direct attention towards noteworthy markets without providing trading recommendations or attempting to forecast prices.
-- Publish a daily briefing, initially covering rates and energy commodities, with scope to extend to other major asset classes.
-- Keep development, infrastructure and model inference costs low.
+- Synthesise multiple articles into concise asset-class briefings.
+- Highlight noteworthy developments rather than recommend trades or forecast prices.
+- Initially cover rates and energy commodities, with scope to extend to other asset classes.
+- Minimise development and operating costs.
 
 ## 2. Requirements
 
 ### Functional requirements
 
-- Display a daily dashboard containing, for each covered asset class:
-  - A concise summary of relevant developments.
-  - A high or low attention priority, with a short justification.
-  - Links to relevant source articles.
-- Display a cross-asset summary highlighting markets warranting further investigation.
-- Identify at least one relatively high-priority asset class when sufficient source material is available. A high priority indicates relative newsworthiness, not an investment opportunity.
-- Publish the daily briefing by 06:00 Europe/London, covering a consistent preceding 24-hour reporting period. The precise cut-off is to be confirmed during prototyping.
-- Allow users to retrieve information without modifying persistent data.
+- Display a daily summary, high/low attention priority with justification and source links for each asset class.
+- Provide a cross-asset summary of high-priority developments, identifying at least one high-priority asset class when sufficient material is available.
+- Target publication by 06:00 Europe/London, covering a consistent preceding 24-hour window (cut-off TBD).
+- Provide read-only public access.
 
 ### Non-functional requirements
 
-- **Security:** Use separate, least-privilege database credentials for the dashboard and processing pipeline. Restrict data acquisition to approved sources, including redirects. Store credentials outside source control. Treat retrieved text as untrusted input to the model.
-- **Performance:** Prefer simple sequential processing initially. Introduce asynchronous I/O or parallel processing only if justified by measured performance.
-- **Cost:** Bound the number of articles and model tokens processed per run. Use low-cost hosting and managed services.
-- **Reliability:** Support manual reruns without duplicate records. Preserve the last successful briefing if a run fails and display its reporting date. Publication time is a target rather than a guaranteed service-level agreement.
-- **Source usage:** Confirm that acquisition, storage and publication comply with each provider's access conditions and content rights.
+- **Security:** Separate least-privilege database credentials, approved sources and redirects, secrets outside source control and untrusted article text treated as data rather than instructions.
+- **Performance:** Sequential processing unless measurements justify concurrency.
+- **Cost:** Bound article counts and token usage; use low-cost hosting.
+- **Reliability:** Support idempotent reruns and retain the last successful briefing with its reporting date.
+- **Source usage:** Comply with providers' access conditions and content rights.
 
 ## 3. System design
 
 ### Architecture
 
-Three-tier client–server architecture with a decoupled scheduled batch-processing pipeline. The processing job runs on a GitHub Actions runner rather than on the dashboard server.
+Three-tier architecture with a separate scheduled batch-processing pipeline.
 
 ```mermaid
 flowchart TD
@@ -52,79 +48,73 @@ flowchart TD
     W <-->|SQLAlchemy - read-only| D
 ```
 
-The daily pipeline retrieves and deduplicates articles, associates them with asset classes, generates individual briefings and synthesises the cross-asset briefing. Validated results are persisted before being served by the dashboard.
+The pipeline retrieves, deduplicates and classifies articles, generates summaries and validates results before persistence.
 
 ### Data acquisition
 
-Prefer APIs or RSS feeds where suitable. Use web scraping only when necessary and as permitted. Source selection, text availability and the volume of relevant coverage remain to be validated in the proof of concept.
+Prefer APIs or RSS; scrape only when necessary and permitted. Validate source coverage and text availability during prototyping.
 
 ### Database design
 
-PostgreSQL provides relational integrity and efficient storage for structured metadata and relatively small text summaries. SQLAlchemy ORM is suitable for the anticipated queries and reduces routine database-access code.
-
-The provisional logical schema is:
+PostgreSQL provides relational integrity; SQLAlchemy ORM simplifies database access.
 
 | Entity | Main fields |
 | --- | --- |
-| Asset class | Identifier, name |
-| Source article | Identifier, canonical URL, provider, title, publication timestamp, retrieval timestamp |
-| Daily briefing | Identifier, reporting date, reporting window, generation timestamp, global summary |
-| Asset-class summary | Briefing ID, asset class ID, summary, attention priority, justification |
+| Asset class | ID, name |
+| Source article | ID, canonical URL, provider, title, publication and retrieval timestamps |
+| Daily briefing | ID, reporting date/window, generation timestamp, global summary |
+| Asset-class summary | Briefing ID, asset class ID, summary, priority, justification |
 | Summary source | Asset-class summary ID, article ID |
 
-An article may support multiple asset-class summaries. Each reporting date should have one published briefing with at most one summary per asset class. Cross-asset summaries are derived from the high-priority asset-class summaries. The final schema and any need to retain article bodies will be determined during prototyping.
+One published briefing per reporting date and at most one summary per asset class per briefing. Articles may support multiple summaries. Cross-asset summaries derive from high-priority asset-class summaries.
 
-The dashboard and pipeline use SQLAlchemy directly. No separate REST API or public job-triggering endpoint is required.
+Both applications access PostgreSQL directly through SQLAlchemy; no separate REST API is required. Article-body retention remains TBD.
 
 ### Technology choices
 
 | Component | Technology | Rationale |
 | --- | --- | --- |
-| Language | Python | Rapid development, readable code and mature NLP, database and dashboard libraries. |
-| Database | PostgreSQL | Relational data, constraints and role-based permissions. |
-| Database access | SQLAlchemy ORM | Concise, maintainable access for straightforward relational queries. |
-| Dashboard and backend | Plotly Dash / Flask | Python-based interactive UI with an integrated backend, reducing separate frontend and API code. |
-| Production application server | Gunicorn | Serves the Flask application in production. |
-| Scheduler | GitHub Actions | Scheduled and manual execution, logs and no dedicated scheduler server. |
-| LLM integration | PydanticAI | Structured output validation and a provider abstraction that facilitates model substitution. |
-| Hosting | Render and Neon | Straightforward application deployment and low-cost PostgreSQL hosting. |
-| Testing | pytest | Automated unit and integration tests. |
+| Language | Python | Rapid development and mature libraries |
+| Database | PostgreSQL | Relational integrity and permissions |
+| Database access | SQLAlchemy ORM | Simplified relational queries |
+| Dashboard/backend | Plotly Dash / Flask | Minimal frontend and backend code |
+| Application server | Gunicorn | Production WSGI serving |
+| Scheduler | GitHub Actions | Scheduled/manual execution and logs |
+| LLM integration | PydanticAI | Validated outputs and provider abstraction |
+| Hosting | Render and Neon | Simple, low-cost deployment |
+| Testing | pytest | Unit and integration testing |
 
 ### NLP model selection
 
-Abstractive summarisation is preferred to extractive summarisation because it enables concise synthesis of overlapping information from multiple articles.
-
-A general-purpose decoder-only LLM is preferred to a conventional task-specific encoder-decoder summariser because the pipeline also requires asset classification, attention prioritisation and structured outputs. This is a choice based on versatility rather than an inherent architectural advantage in summarisation.
-
-Two inexpensive candidate models were considered:
+Abstractive summarisation enables synthesis across articles. A general-purpose decoder-only LLM also supports classification, prioritisation and structured outputs.
 
 | Benchmark | GPT-6 Luna | Claude Haiku 5.5 |
 | --- | ---: | ---: |
 | FACTS Benchmark Suite | 64.8% | 47.3% |
 | Finance Agent v2 | 49.87% | 54.14% |
 
-FACTS assesses factuality across multiple tasks, including grounding responses in supplied documents. Finance Agent v2 assesses financial research and analysis, which is less directly aligned with the project's summarisation objective. The FACTS figures are aggregate suite scores, not grounding-specific results, and neither benchmark directly measures this project's task.
+**Initial choice:** GPT-6 Luna for its stronger FACTS score and low cost. Factuality, including document grounding, is more relevant here than financial research. FACTS scores are aggregate; neither benchmark directly evaluates this use case.
 
-**Initial choice:** GPT-6 Luna, given its stronger aggregate FACTS result and low inference cost. The choice remains provisional until representative financial articles have been used to assess faithfulness, relevance, concision and structured output reliability. PydanticAI will use the OpenAI Responses API, with a typed output schema and bounded token usage. Generated statements should be supported by supplied sources, with source identifiers validated before publication.
+Validate faithfulness, relevance, concision and output reliability on representative articles. Use the OpenAI Responses API through PydanticAI, typed outputs, bounded token usage and validated source identifiers. Generated claims must be supported by supplied sources.
 
-Benchmark source (accessed 10 December 2026): [LLMBenchmark.ai model comparison](https://llmbenchmark.ai/compare/claude-haiku-5-5-vs-gpt-6-luna)
+[Benchmark comparison](https://llmbenchmark.ai/compare/claude-haiku-5-5-vs-gpt-6-luna) (accessed 10 December 2026).
 
 ### Scheduling and infrastructure
 
-GitHub Actions is preferred to APScheduler or a managed cloud scheduler because it avoids a dedicated scheduling server, supports manual execution through `workflow_dispatch` and requires relatively little configuration. Scheduled workflows can be delayed, so the pipeline will be scheduled sufficiently early to target publication by 06:00 London time. The workflow must also account for daylight saving and GitHub's inactivity policy for public repositories.
+GitHub Actions avoids a dedicated scheduler server and simplifies manual reruns compared with APScheduler or a managed cloud scheduler. Allow for scheduling delays, daylight saving and public repository inactivity policies.
 
-Render will host the Dash/Flask application and Neon will host PostgreSQL. Both the dashboard and scheduled job connect to the same database with separate credentials and encrypted connections. The dashboard receives read-only privileges; the job receives only the write privileges it requires.
+Render hosts Dash/Flask; Neon hosts PostgreSQL. Both the dashboard and pipeline use encrypted database connections and separate least-privilege credentials. Dashboard access is read-only.
 
-Railway was considered as a single-platform alternative. Render and Neon are preferred given the comparable indicative cost and Railway's [disclosed October 2026 security incident](https://blog.railway.com/p/incident-report-october-security-incident). This is a provider risk preference, not a claim that the selected providers are inherently more secure.
+Railway offers single-platform hosting at a comparable cost, but its [October 2026 security incident](https://blog.railway.com/p/incident-report-october-security-incident) favours Render and Neon as a provider risk preference, not a guarantee of greater security.
 
 ## 4. Implementation plan
 
-1. Build a proof of concept to validate news acquisition, LLM output quality and the core data flow.
-2. Refine the implementation and database schema for clarity and maintainability.
-3. Add automated tests for deterministic behaviour, including article deduplication, reporting windows, output validation, database queries and rerun safety. Evaluate generated summaries separately using representative articles.
-4. Deploy the dashboard and configure the scheduled workflow, credentials, logging and failure handling.
-5. Extend coverage to additional asset classes and improve the application based on observed limitations.
+1. Prototype news acquisition, summarisation and data flow.
+2. Refine the implementation and database schema.
+3. Test deduplication, reporting windows, validation, database queries and rerun safety; evaluate summary quality separately.
+4. Deploy the dashboard and configure scheduling, credentials, logging and failure handling.
+5. Expand asset-class coverage and address observed limitations.
 
 ## Limitations
 
-The application is intended for information discovery, not financial advice or trading signals. AI-generated briefings may omit or misrepresent developments; users should consult the linked source material. Source access, model quality, operating costs and deployment behaviour remain to be validated.
+For information discovery, not financial advice or trading signals. AI-generated summaries may be inaccurate or incomplete; consult original sources. Source access, model quality, costs and deployment behaviour remain unvalidated.
