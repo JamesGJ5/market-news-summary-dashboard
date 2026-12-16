@@ -20,7 +20,7 @@ Financial news is fragmented across publications. The project aims to:
 ### Functional requirements
 
 - Display a daily summary, high/low attention priority with justification and source links for each asset class.
-- Provide a cross-asset summary of high-priority developments, identifying at least one high-priority asset class when sufficient material is available.
+- Provide a cross-asset summary of any high-priority developments. If none are identified, explicitly state this.
 - Target publication by 06:00 Europe/London, covering a consistent preceding 24-hour window (cut-off TBD).
 - Provide read-only public access.
 
@@ -109,10 +109,10 @@ Railway offers single-platform hosting at a comparable cost, but its [October 20
 
 ## 4. Implementation plan
 
-1. Prototype news acquisition, summarisation and data flow.
-2. Refine the implementation and database schema.
-3. Test deduplication, reporting windows, validation, database queries and rerun safety; evaluate summary quality separately.
-4. Deploy the dashboard and configure scheduling, credentials, logging and failure handling.
+1. Build and deploy an MVP encompassing news acquisition, summarisation, data persistence, dashboard presentation, scheduling and credential management.
+2. Test the end-to-end workflow and evaluate summary quality.
+3. Refine the implementation, database schema, logging and failure handling.
+4. Extend automated test coverage, including deduplication, reporting windows, validation, database queries and idempotency.
 5. Expand asset-class coverage and address observed limitations.
 
 ## Limitations
