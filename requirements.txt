@@ -1,0 +1,4 @@
+python-dotenv
+sqlalchemy
+psycopg[binary]
+pydantic-ai-slim[openai]
